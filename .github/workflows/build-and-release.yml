@@ -2,66 +2,81 @@ name: Build and Release
 
 on:
   push:
-    branches: [ "main"]
+    branches: ["main"]
     tags:
-      - 'v*'
-      - '[0-9]*'
+      - "v*"
+      - "[0-9]*"
   pull_request:
-    branches: [ "main" ]
+    branches: ["main"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
 
 jobs:
-  build-and-release:
+  # Fast feedback: engine, settings and UI checks run on Linux in about a minute.
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p glide-core
+      - run: cargo clippy -p glide-core --all-targets -- -D warnings
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+
+  # The real thing: Windows tests (including the input layer) and the installer.
+  windows:
+    needs: check
     runs-on: windows-latest
     permissions:
       contents: write
-
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: cargo test -p glide-core
+      - run: npm run build
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: npx tauri build
 
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: '10.0.x'
+      # Stable names, so a website can always link to
+      # https://github.com/<owner>/<repo>/releases/latest/download/Glide-Setup.exe
+      - name: Collect downloads
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item (Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1).FullName out/Glide-Setup.exe
+          Copy-Item target/release/glide.exe out/Glide-Portable.exe
 
-    - name: Restore dependencies
-      run: dotnet restore
+      # Every build (including pull requests) can be downloaded and tried before release.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Glide-${{ github.sha }}
+          path: out/*
 
-    - name: Build
-      run: dotnet build Glide.slnx -c Release --no-restore
-
-    - name: Test
-      run: dotnet test Glide.slnx -c Release --no-build
-
-    - name: Publish (Framework-Dependent / Portable)
-      if: startsWith(github.ref, 'refs/tags/')
-      run: dotnet publish src/app/Glide.csproj -c Release -o publish/portable
-
-    - name: Publish (Self-Contained win-x64)
-      if: startsWith(github.ref, 'refs/tags/')
-      run: dotnet publish src/app/Glide.csproj -c Release -r win-x64 -p:PublishSingleFile=true --self-contained true -o publish/win-x64
-
-    - name: Zip Artifacts
-      if: startsWith(github.ref, 'refs/tags/')
-      run: |
-        Compress-Archive -Path publish/portable/* -DestinationPath Glide-Portable.zip
-        Compress-Archive -Path publish/win-x64/* -DestinationPath Glide-win-x64.zip
-      shell: powershell
-
-    - name: Upload Build Artifacts
-      if: startsWith(github.ref, 'refs/tags/')
-      uses: actions/upload-artifact@v4
-      with:
-        name: Glide-Builds
-        path: |
-          Glide-Portable.zip
-          Glide-win-x64.zip
-
-    - name: Create Release
-      if: startsWith(github.ref, 'refs/tags/')
-      uses: softprops/action-gh-release@v2
-      with:
-        files: |
-          Glide-Portable.zip
-          Glide-win-x64.zip
-        generate_release_notes: true
+      - name: Create release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/Glide-Setup.exe
+            out/Glide-Portable.exe
+          generate_release_notes: true

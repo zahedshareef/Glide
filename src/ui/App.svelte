@@ -1,145 +1,286 @@
 <script lang="ts">
-  import { exportSettings, getBackendInfo, getSettings, importSettings, updateSetting, type BackendInfo, type BooleanSetting, type GlobalSettingsSnapshot } from './lib/ipc';
-  import ScrollingSettings from './components/ScrollingSettings.svelte';
-  import PerAppSettings from './components/PerAppSettings.svelte';
-  import AdvancedSettings from './components/AdvancedSettings.svelte';
+  import AppsPage from './components/AppsPage.svelte';
+  import FeelPage from './components/FeelPage.svelte';
+  import LivePage from './components/LivePage.svelte';
+  import SystemPage from './components/SystemPage.svelte';
+  import { store } from './lib/state.svelte';
 
-  type Page = 'General' | 'Scrolling' | 'Per-App' | 'Advanced';
+  type Tab = 'feel' | 'apps' | 'live' | 'system';
+  const tabs: { id: Tab; label: string }[] = [
+    { id: 'feel', label: 'Feel' },
+    { id: 'apps', label: 'Apps' },
+    { id: 'live', label: 'Live' },
+    { id: 'system', label: 'System' },
+  ];
 
-  const pages: Page[] = ['General', 'Scrolling', 'Per-App', 'Advanced'];
-  const descriptions: Record<Page, string> = {
-    General: 'Control how Glide starts and runs in the background.',
-    Scrolling: 'Tune the feel of smooth scrolling across Windows.',
-    'Per-App': 'Choose where Glide is enabled and customize exceptions.',
-    Advanced: 'Fine-tune input handling, diagnostics, and compatibility.',
-  };
+  let tab = $state<Tab>('feel');
+  let main: HTMLElement | undefined = $state();
 
-  let activePage: Page = 'General';
-  let backend: BackendInfo = { status: 'disconnected' };
-  let settings: GlobalSettingsSnapshot | null = null;
-  let settingsError = '';
-  let settingsMessage = '';
-
-  getBackendInfo().then((info) => {
-    backend = info;
-    if (info.status === 'connected') getSettings().then((value) => (settings = value));
-  });
-
-  async function changeSetting(field: BooleanSetting, value: boolean) {
-    settingsError = '';
-    const updated = await updateSetting(field, value);
-    if (updated) settings = updated;
-    else settingsError = 'Could not save this setting.';
+  // Switching tabs swaps the content and puts you at its top. Nothing ever scrolls
+  // or animates you somewhere you didn't ask to go.
+  function go(next: Tab) {
+    tab = next;
+    main?.scrollTo({ top: 0, behavior: 'instant' });
   }
 
-  function acceptSettings(updated: GlobalSettingsSnapshot) {
-    settings = updated;
-    settingsError = '';
+  function onKey(e: KeyboardEvent) {
+    const i = tabs.findIndex((t) => t.id === tab);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') go(tabs[(i + 1) % tabs.length].id);
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') go(tabs[(i + tabs.length - 1) % tabs.length].id);
+    else return;
+    e.preventDefault();
+    document.getElementById(`tab-${tab}`)?.focus();
   }
 
-  function rejectSettings() {
-    settingsError = 'Could not save this setting.';
-  }
-
-  async function exportCurrentSettings() {
-    settingsError = '';
-    settingsMessage = await exportSettings() ? 'Settings exported.' : 'Settings export was cancelled or failed.';
-  }
-
-  async function importSavedSettings() {
-    settingsError = '';
-    const updated = await importSettings();
-    if (updated) {
-      settings = updated;
-      settingsMessage = 'Settings imported.';
-    } else {
-      settingsError = 'Settings import was cancelled or failed.';
-    }
-  }
+  store.load();
+  const s = $derived(store.settings);
+  const boot = $derived(store.boot);
 </script>
 
-<svelte:head>
-  <title>{activePage} · Glide Settings</title>
-</svelte:head>
-
-<div class="window-shell">
-  <div class="menu-bar" aria-label="Application menu">
-    <span>File</span>
-    <span>Settings</span>
-    <span>View</span>
-    <span>Help</span>
-  </div>
-  <header class="titlebar">
-    <div class="brand-mark" aria-hidden="true">G</div>
-    <div>
-      <p class="eyebrow">GLIDE</p>
-      <h1>Settings</h1>
-    </div>
-    <div class:connected={backend.status === 'connected'} class="header-status">
-      <span class="status-dot" aria-hidden="true"></span>
-      <span>{backend.status === 'connected' ? 'Connected' : 'Connecting'}</span>
-    </div>
-  </header>
-
-  <div class="app-layout">
-    <nav class="sidebar" aria-label="Settings sections">
-      <div class="nav-label">Configure</div>
-      {#each pages as page}
-        <button class:active={activePage === page} class="nav-item" onclick={() => (activePage = page)}>
-          <span class="nav-icon" aria-hidden="true">
-            {page === 'General' ? '◷' : page === 'Scrolling' ? '↕' : page === 'Per-App' ? '▣' : '✦'}
-          </span>
-          <span>{page}</span>
-        </button>
-      {/each}
-
-      <div class="sidebar-footer">
-        <span class:connected={backend.status === 'connected'} class="status-dot" aria-hidden="true"></span>
-        <span>{backend.status === 'connected' ? 'Backend connected' : 'Backend bridge pending'}</span>
+{#if !s || !boot}
+  <div class="loading">{store.error ?? 'Starting Glide…'}</div>
+{:else}
+  <div class="shell">
+    <aside>
+      <div class="brand">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="var(--accent)" />
+          <path d="M9 21c4-1 6-4 7-8s3-5 7-5" stroke="var(--accent-text)" stroke-width="2.6" fill="none" stroke-linecap="round" />
+          <path d="M9 25h14" stroke="var(--accent-text)" stroke-width="2.6" stroke-linecap="round" opacity=".5" />
+        </svg>
+        <span>Glide</span>
       </div>
-    </nav>
 
-    <main class="content" aria-live="polite">
-      <div class="content-heading">
-        <div>
-          <p class="eyebrow">SETTINGS / {activePage.toUpperCase()}</p>
-          <h2>{activePage === 'General' ? 'General Settings' : activePage}</h2>
-          <p class="description">{descriptions[activePage]}</p>
+      <button
+        class="power"
+        role="switch"
+        aria-checked={s.enabled}
+        onclick={() => store.update((x) => (x.enabled = !x.enabled))}
+      >
+        <span class="dot"></span>
+        <span class="power-text">
+          <b>{s.enabled ? 'Smooth scrolling on' : 'Smooth scrolling off'}</b>
+          <small>{s.enabled ? 'Click to pause' : 'Click to turn on'}</small>
+        </span>
+      </button>
+
+      <div class="tabs" role="tablist" aria-orientation="vertical" aria-label="Sections">
+        {#each tabs as t (t.id)}
+          <button
+            id="tab-{t.id}"
+            role="tab"
+            aria-selected={tab === t.id}
+            aria-controls="panel"
+            tabindex={tab === t.id ? 0 : -1}
+            onclick={() => go(t.id)}
+            onkeydown={onKey}
+          >
+            {t.label}
+          </button>
+        {/each}
+      </div>
+
+      <div class="status" aria-live="polite">
+        {#if store.error}
+          <span class="bad">{store.error}</span>
+        {:else if store.saving}
+          Saving…
+        {:else if store.savedAt}
+          Saved
+        {/if}
+      </div>
+    </aside>
+
+    <main bind:this={main}>
+      {#if boot.runtime_error}
+        <div class="banner bad">
+          <b>Glide couldn't hook into the mouse.</b>
+          {boot.runtime_error}. Your scrolling is unchanged. Restarting Glide usually fixes this.
         </div>
-        <span class="phase-badge">{backend.status === 'connected' ? 'Live settings' : 'Read-only preview'}</span>
-      </div>
-
-      {#if activePage === 'General' && settings}
-        <section class="settings-panel" aria-label="Loaded general settings">
-          <label class="setting-row"><span>Enable Glide</span><input type="checkbox" checked={settings.IsEnabled} onchange={(event) => changeSetting('IsEnabled', event.currentTarget.checked)} /></label>
-          <label class="setting-row"><span>Start with Windows</span><input type="checkbox" checked={settings.AutoStart} onchange={(event) => changeSetting('AutoStart', event.currentTarget.checked)} /></label>
-          <label class="setting-row"><span>Start minimized</span><input type="checkbox" checked={settings.StartMinimized} onchange={(event) => changeSetting('StartMinimized', event.currentTarget.checked)} /></label>
-          <label class="setting-row"><span>Disable for touchpad</span><input type="checkbox" checked={settings.DisableTouchpad} onchange={(event) => changeSetting('DisableTouchpad', event.currentTarget.checked)} /></label>
-          <div class="setting-row"><span>Filter mode</span><strong>{settings.FilterMode}</strong></div>
-          <div class="setting-row"><span>Configured app entries</span><strong>{settings.FilterList.length + Object.keys(settings.AppOverrides).length}</strong></div>
-          <div class="settings-actions">
-            <button type="button" onclick={exportCurrentSettings}>Export JSON</button>
-            <button type="button" class="secondary" onclick={importSavedSettings}>Import JSON</button>
-          </div>
-        </section>
-        {#if settingsMessage}<p class="settings-message" role="status">{settingsMessage}</p>{/if}
-        {#if settingsError}<p class="settings-error" role="alert">{settingsError}</p>{/if}
-      {:else if activePage === 'Scrolling' && settings}
-        <ScrollingSettings settings={settings} onSaved={acceptSettings} onError={rejectSettings} />
-        {#if settingsError}<p class="settings-error" role="alert">{settingsError}</p>{/if}
-      {:else if activePage === 'Per-App' && settings}
-        <PerAppSettings settings={settings} onSaved={acceptSettings} onError={rejectSettings} />
-        {#if settingsError}<p class="settings-error" role="alert">{settingsError}</p>{/if}
-      {:else if activePage === 'Advanced' && settings}
-        <AdvancedSettings settings={settings} onSaved={acceptSettings} onError={rejectSettings} />
-        {#if settingsError}<p class="settings-error" role="alert">{settingsError}</p>{/if}
-      {:else}
-        <section class="placeholder-panel" aria-label={`${activePage} settings placeholder`}>
-          <div class="placeholder-icon" aria-hidden="true">{activePage === 'General' ? '◷' : '✦'}</div>
-          <h3>{activePage === 'General' ? 'Waiting for backend settings' : `${activePage} controls are next`}</h3>
-          <p>{activePage === 'General' ? 'The settings window will show the saved C# configuration when running inside Tauri.' : 'This Svelte surface is connected to the navigation shell. Its controls will be wired through the typed C# bridge in a later slice.'}</p>
-        </section>
       {/if}
+      {#if !boot.platform_supported}
+        <div class="banner info">
+          <b>Preview mode.</b> The scroll engine runs on Windows. Here you can explore the settings and the curves.
+        </div>
+      {/if}
+      {#if boot.load.kind === 'migrated'}
+        <div class="banner good"><b>Welcome to Glide 2.</b> Your previous settings were carried over.</div>
+      {:else if boot.load.kind === 'recovered'}
+        <div class="banner warn">
+          <b>Your settings file couldn't be read</b>, so Glide started with defaults. The old file was kept as
+          settings.corrupt.json.
+        </div>
+      {:else if boot.load.kind === 'fresh'}
+        <div class="banner good">
+          <b>Glide is running.</b> Scroll anywhere: it's already smooth. Pick a feel below, or close this window and
+          Glide stays in the tray.
+        </div>
+      {/if}
+
+      <div id="panel" role="tabpanel" aria-labelledby="tab-{tab}">
+        {#if tab === 'feel'}
+          <FeelPage />
+        {:else if tab === 'apps'}
+          <AppsPage />
+        {:else if tab === 'live'}
+          <LivePage />
+        {:else}
+          <SystemPage />
+        {/if}
+      </div>
     </main>
   </div>
-</div>
+{/if}
+
+<style>
+  .loading {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    color: var(--muted);
+  }
+  .shell {
+    display: grid;
+    grid-template-columns: 232px 1fr;
+    height: 100%;
+  }
+  aside {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 20px 14px;
+    border-right: 1px solid var(--line);
+    background: var(--panel);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 17px;
+    padding: 0 6px;
+  }
+  .brand svg {
+    width: 28px;
+    height: 28px;
+  }
+  .power {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border-radius: var(--radius);
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    cursor: pointer;
+    text-align: left;
+  }
+  .power[aria-checked='true'] {
+    background: var(--good-soft);
+    border-color: color-mix(in srgb, var(--good) 40%, transparent);
+  }
+  .dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--faint);
+    flex: none;
+  }
+  .power[aria-checked='true'] .dot {
+    background: var(--good);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--good) 25%, transparent);
+  }
+  .power-text {
+    display: flex;
+    flex-direction: column;
+  }
+  .power-text small {
+    color: var(--muted);
+  }
+  .tabs {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .tabs button {
+    text-align: left;
+    padding: 9px 12px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: none;
+    cursor: pointer;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .tabs button:hover {
+    background: var(--panel-2);
+    color: var(--text);
+  }
+  .tabs button[aria-selected='true'] {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .status {
+    margin-top: auto;
+    font-size: 12px;
+    color: var(--faint);
+    padding: 0 6px;
+    min-height: 18px;
+  }
+  .status .bad {
+    color: var(--bad);
+  }
+  main {
+    overflow-y: auto;
+    padding: 24px;
+  }
+  .banner {
+    padding: 12px 16px;
+    border-radius: var(--radius-sm);
+    margin-bottom: 16px;
+    border: 1px solid transparent;
+  }
+  .banner.good {
+    background: var(--good-soft);
+  }
+  .banner.warn {
+    background: var(--warn-soft);
+  }
+  .banner.bad {
+    background: var(--bad-soft);
+  }
+  .banner.info {
+    background: var(--accent-soft);
+  }
+
+  @media (max-width: 720px) {
+    .shell {
+      grid-template-columns: 1fr;
+      grid-template-rows: auto 1fr;
+    }
+    aside {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      border-right: none;
+      border-bottom: 1px solid var(--line);
+      padding: 12px 16px;
+      gap: 10px;
+    }
+    .tabs {
+      flex-direction: row;
+      width: 100%;
+      overflow-x: auto;
+    }
+    .power {
+      padding: 8px 10px;
+    }
+    .status {
+      display: none;
+    }
+    main {
+      padding: 16px;
+    }
+  }
+</style>

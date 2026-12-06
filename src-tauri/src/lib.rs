@@ -1,314 +1,223 @@
-use serde::{Deserialize, Serialize};
-use std::io::{BufRead, BufReader, Write};
+//! Glide desktop app: one process hosting the scroll engine, a tray icon and the settings UI.
+//!
+//! The engine runs on its own threads (see `glide_core::platform`); this file only wires
+//! settings persistence, the tray and the commands the Svelte UI calls.
+
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
-use tauri_plugin_dialog::DialogExt;
+use std::sync::{Arc, Mutex};
 
-const PIPE_NAME: &str = r"\\.\pipe\Glide.Backend.v1";
+use glide_core::engine::{simulate as run_simulation, Params, Sample};
+use glide_core::platform::{autostart, visible_apps, AppInfo, Runtime, Shared};
+use glide_core::settings::{LoadOutcome, Settings, Store};
+use glide_core::telemetry::Snapshot;
+use serde::Serialize;
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, State, Wry};
 
-#[derive(Default)]
-struct BackendProcess(Mutex<Option<Child>>);
+const AUTOSTART_ARG: &str = "--autostart";
 
-impl Drop for BackendProcess {
-    fn drop(&mut self) {
-        if let Ok(mut child) = self.0.lock() {
-            if let Some(process) = child.as_mut() {
-                let _ = process.kill();
-                let _ = process.wait();
-            }
+struct AppState {
+    shared: Arc<Shared>,
+    store: Store,
+    settings: Mutex<Settings>,
+    load: LoadOutcome,
+    runtime: Mutex<Option<Runtime>>,
+    runtime_error: Option<String>,
+    tray_toggle: Mutex<Option<CheckMenuItem<Wry>>>,
+}
+
+impl AppState {
+    fn snapshot(&self) -> Settings {
+        self.settings.lock().unwrap().clone()
+    }
+
+    /// Persist, hot-swap into the engine and sync side effects (autostart, tray).
+    fn apply(&self, app: &AppHandle, next: Settings) -> Result<Settings, String> {
+        let next = next.sanitized();
+        let prev = std::mem::replace(&mut *self.settings.lock().unwrap(), next.clone());
+        self.shared.config.store(Arc::new(next.compile()));
+        if prev.autostart != next.autostart || next.autostart != autostart::is_enabled() {
+            autostart::set(next.autostart).map_err(|e| format!("Couldn't change start-at-login: {e}"))?;
         }
-    }
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct BackendInfo {
-    status: String,
-    protocol_version: Option<String>,
-    version: Option<String>,
-}
-
-fn backend_candidates() -> Vec<PathBuf> {
-    let mut candidates = Vec::new();
-    if let Ok(path) = std::env::var("GLIDE_BACKEND_PATH") {
-        candidates.push(PathBuf::from(path));
-    }
-    candidates.push(PathBuf::from(
-        "src/app/bin/Release/net10.0-windows/Glide.exe",
-    ));
-    candidates.push(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../src/app/bin/Release/net10.0-windows/Glide.exe"),
-    );
-    candidates.push(PathBuf::from("src/app/bin/Debug/net10.0-windows/Glide.exe"));
-    candidates.push(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../src/app/bin/Debug/net10.0-windows/Glide.exe"),
-    );
-    candidates
-}
-
-fn ensure_backend_running(state: &BackendProcess) -> Result<(), String> {
-    let mut child = state.0.lock().map_err(|_| "backend lock poisoned")?;
-    if let Some(process) = child.as_mut() {
-        if process.try_wait().map_err(|e| e.to_string())?.is_none() {
-            return Ok(());
+        if let Some(item) = self.tray_toggle.lock().unwrap().as_ref() {
+            let _ = item.set_checked(next.enabled);
         }
-        *child = None;
+        let _ = app.emit("settings-changed", &next);
+        self.store.save(&next).map_err(|e| format!("Settings applied but not saved: {e}"))?;
+        Ok(next)
     }
-
-    let current_exe = std::env::current_exe().ok();
-    let path = backend_candidates()
-        .into_iter()
-        .find(|candidate| {
-            if !candidate.is_file() {
-                return false;
-            }
-            match (&current_exe, std::fs::canonicalize(candidate)) {
-                (Some(current), Ok(candidate)) => {
-                    std::fs::canonicalize(current).map_or(true, |current| candidate != current)
-                }
-                _ => true,
-            }
-        })
-        .ok_or_else(|| "C# backend executable not found".to_string())?;
-
-    let mut command = Command::new(path);
-    command
-        .arg("--backend")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x08000000);
-    }
-    *child = Some(
-        command
-            .spawn()
-            .map_err(|e| format!("failed to start backend: {e}"))?,
-    );
-    Ok(())
 }
 
-#[cfg(windows)]
-fn query_backend_pipe(request: &str) -> Result<String, String> {
-    use std::fs::OpenOptions;
-
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(false)
-        .open(PIPE_NAME)
-        .map_err(|e| format!("backend unavailable: {e}"))?;
-    let mut reader = BufReader::new(file.try_clone().map_err(|e| e.to_string())?);
-    let mut writer = file;
-    writer
-        .write_all(format!("{request}\n").as_bytes())
-        .map_err(|e| e.to_string())?;
-    writer.flush().map_err(|e| e.to_string())?;
-    let mut response = String::new();
-    reader.read_line(&mut response).map_err(|e| e.to_string())?;
-    Ok(response.trim().to_string())
-}
-
-#[cfg(not(windows))]
-fn query_backend_pipe(_request: &str) -> Result<String, String> {
-    Err("named-pipe transport is only available on Windows".to_string())
+#[derive(Serialize)]
+struct Boot {
+    settings: Settings,
+    defaults: Params,
+    load: LoadOutcome,
+    runtime_error: Option<String>,
+    settings_path: String,
+    version: &'static str,
+    platform_supported: bool,
 }
 
 #[tauri::command]
-fn get_backend_status(state: tauri::State<'_, BackendProcess>) -> BackendInfo {
-    if let Err(error) = ensure_backend_running(&state) {
-        return BackendInfo {
-            status: "disconnected".into(),
-            protocol_version: None,
-            version: Some(error),
-        };
+fn boot(state: State<'_, AppState>) -> Boot {
+    Boot {
+        settings: state.snapshot(),
+        defaults: Params::default(),
+        load: state.load.clone(),
+        runtime_error: state.runtime_error.clone(),
+        settings_path: state.store.path().display().to_string(),
+        version: env!("CARGO_PKG_VERSION"),
+        platform_supported: cfg!(windows),
     }
+}
 
-    let status_response = (0..50).find_map(|_| match query_backend_pipe("status") {
-        Ok(response) => Some(response),
-        Err(_) => {
-            std::thread::sleep(std::time::Duration::from_millis(100));
-            None
+#[tauri::command]
+fn save_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> Result<Settings, String> {
+    state.apply(&app, settings)
+}
+
+#[tauri::command]
+fn reset_settings(app: AppHandle, state: State<'_, AppState>) -> Result<Settings, String> {
+    let keep = state.snapshot();
+    state.apply(&app, Settings { autostart: keep.autostart, ..Settings::default() })
+}
+
+#[tauri::command]
+fn import_settings(app: AppHandle, state: State<'_, AppState>, path: PathBuf) -> Result<Settings, String> {
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("Couldn't read {}: {e}", path.display()))?;
+    let (s, _) = Settings::from_json(&text).map_err(|e| format!("That file isn't a Glide settings file: {e}"))?;
+    state.apply(&app, s)
+}
+
+#[tauri::command]
+fn export_settings(state: State<'_, AppState>, path: PathBuf) -> Result<(), String> {
+    std::fs::write(&path, state.snapshot().to_json()).map_err(|e| format!("Couldn't write {}: {e}", path.display()))
+}
+
+#[tauri::command]
+fn simulate(params: Params, impulses: Vec<(f64, f64)>, hz: f64, until: f64) -> Vec<Sample> {
+    run_simulation(&params, &impulses, hz, until.clamp(0.1, 5.0))
+}
+
+#[tauri::command]
+fn telemetry(state: State<'_, AppState>, after: u64) -> Snapshot {
+    state.shared.telemetry.snapshot(after)
+}
+
+#[tauri::command]
+fn running_apps() -> Vec<AppInfo> {
+    visible_apps()
+}
+
+fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+fn build_tray(app: &AppHandle, enabled: bool) -> tauri::Result<CheckMenuItem<Wry>> {
+    let toggle = CheckMenuItem::with_id(app, "toggle", "Smooth scrolling", true, enabled, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Open Glide…", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Glide", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&toggle, &open, &PredefinedMenuItem::separator(app)?, &quit])?;
+
+    let mut tray = TrayIconBuilder::with_id("glide").tooltip("Glide").menu(&menu).show_menu_on_left_click(false);
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.on_menu_event(|app, event| match event.id().as_ref() {
+        "toggle" => {
+            let state = app.state::<AppState>();
+            let mut s = state.snapshot();
+            s.enabled = !s.enabled;
+            let _ = state.apply(app, s);
         }
-    });
-
-    match status_response
-        .ok_or_else(|| "backend did not become ready within 5 seconds".to_string())
-        .and_then(|response| {
-            let mut info: BackendInfo = serde_json::from_str(&response)
-                .map_err(|e| format!("invalid backend response: {e}"))?;
-            info.status = "connected".into();
-            Ok(info)
-        }) {
-        Ok(info) => info,
-        Err(error) => BackendInfo {
-            status: "disconnected".into(),
-            protocol_version: None,
-            version: Some(error),
-        },
-    }
+        "open" => show_main(app),
+        "quit" => app.exit(0),
+        _ => {}
+    })
+    .on_tray_icon_event(|tray, event| {
+        if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+            show_main(tray.app_handle());
+        }
+    })
+    .build(app)?;
+    Ok(toggle)
 }
 
-#[tauri::command]
-fn get_settings(state: tauri::State<'_, BackendProcess>) -> Result<serde_json::Value, String> {
-    ensure_backend_running(&state)?;
-    let response = query_backend_pipe("settings")?;
-    serde_json::from_str(&response).map_err(|e| format!("invalid settings response: {e}"))
+fn settings_path(app: &AppHandle) -> PathBuf {
+    // Same location as Glide 1.x, so existing settings migrate automatically.
+    app.path()
+        .config_dir()
+        .unwrap_or_else(|_| std::env::temp_dir())
+        .join("Glide")
+        .join("settings.json")
 }
 
-#[tauri::command]
-fn update_setting(
-    field: String,
-    value: bool,
-    state: tauri::State<'_, BackendProcess>,
-) -> Result<serde_json::Value, String> {
-    ensure_backend_running(&state)?;
-    let request = serde_json::json!({ "field": field, "value": value });
-    let response = query_backend_pipe(&format!("update {}", request))?;
-    serde_json::from_str(&response).map_err(|e| format!("invalid settings response: {e}"))
-}
-
-#[tauri::command]
-fn update_profile_setting(
-    field: String,
-    value: serde_json::Value,
-    state: tauri::State<'_, BackendProcess>,
-) -> Result<serde_json::Value, String> {
-    ensure_backend_running(&state)?;
-    let request = serde_json::json!({ "field": field, "value": value });
-    let response = query_backend_pipe(&format!("update-profile {}", request))?;
-    serde_json::from_str(&response).map_err(|e| format!("invalid settings response: {e}"))
-}
-
-#[tauri::command]
-fn update_per_app(
-    operation: String,
-    app_name: Option<String>,
-    filter_mode: Option<String>,
-    state: tauri::State<'_, BackendProcess>,
-) -> Result<serde_json::Value, String> {
-    ensure_backend_running(&state)?;
-    let request = serde_json::json!({
-        "operation": operation,
-        "appName": app_name,
-        "filterMode": filter_mode
-    });
-    let response = query_backend_pipe(&format!("per-app {}", request))?;
-    serde_json::from_str(&response).map_err(|e| format!("invalid settings response: {e}"))
-}
-
-#[tauri::command]
-fn run_diagnostics_action(
-    action: String,
-    state: tauri::State<'_, BackendProcess>,
-) -> Result<(), String> {
-    ensure_backend_running(&state)?;
-    let response = query_backend_pipe(&format!("diagnostics {action}"))?;
-    let result: serde_json::Value = serde_json::from_str(&response)
-        .map_err(|e| format!("invalid diagnostics response: {e}"))?;
-    if result.get("ok") == Some(&serde_json::Value::Bool(true)) {
-        Ok(())
-    } else {
-        Err("diagnostics action failed".into())
-    }
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct DiagnosticsLogResponse {
-    text: String,
-    line_count: u32,
-    truncated: bool,
-}
-
-#[tauri::command]
-fn get_diagnostics_log(
-    state: tauri::State<'_, BackendProcess>,
-) -> Result<DiagnosticsLogResponse, String> {
-    ensure_backend_running(&state)?;
-    let response = query_backend_pipe("diagnostics-log")?;
-    serde_json::from_str(&response).map_err(|e| format!("invalid diagnostics response: {e}"))
-}
-
-#[tauri::command]
-fn clear_diagnostics_log(state: tauri::State<'_, BackendProcess>) -> Result<(), String> {
-    ensure_backend_running(&state)?;
-    let response = query_backend_pipe("clear-diagnostics-log")?;
-    let result: serde_json::Value = serde_json::from_str(&response)
-        .map_err(|e| format!("invalid diagnostics response: {e}"))?;
-    if result.get("ok") == Some(&serde_json::Value::Bool(true)) {
-        Ok(())
-    } else {
-        Err("clearing diagnostics log failed".into())
-    }
-}
-
-#[tauri::command]
-fn export_settings(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, BackendProcess>,
-) -> Result<bool, String> {
-    ensure_backend_running(&state)?;
-    let settings = query_backend_pipe("export-settings")?;
-    let Some(path) = app
-        .dialog()
-        .file()
-        .add_filter("JSON settings", &["json"])
-        .set_file_name("Glide-settings.json")
-        .blocking_save_file()
-    else {
-        return Ok(false);
-    };
-    std::fs::write(path.into_path().map_err(|e| e.to_string())?, settings)
-        .map_err(|e| format!("could not export settings: {e}"))?;
-    Ok(true)
-}
-
-#[tauri::command]
-fn import_settings(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, BackendProcess>,
-) -> Result<Option<serde_json::Value>, String> {
-    ensure_backend_running(&state)?;
-    let Some(path) = app
-        .dialog()
-        .file()
-        .add_filter("JSON settings", &["json"])
-        .blocking_pick_file()
-    else {
-        return Ok(None);
-    };
-    let contents = std::fs::read_to_string(path.into_path().map_err(|e| e.to_string())?)
-        .map_err(|e| format!("could not read settings: {e}"))?;
-    let request = serde_json::json!({ "contents": contents });
-    let response = query_backend_pipe(&format!("import-settings {}", request))?;
-    serde_json::from_str(&response)
-        .map(Some)
-        .map_err(|e| format!("invalid imported settings response: {e}"))
-}
-
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .manage(BackendProcess::default())
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let store = Store::new(settings_path(&handle));
+            let (settings, load) = store.load();
+            let shared = Shared::new(settings.compile());
+            let (runtime, runtime_error) = match Runtime::start(shared.clone()) {
+                Ok(r) => (Some(r), None),
+                Err(e) => (None, Some(e.to_string())),
+            };
+
+            let from_login = std::env::args().any(|a| a == AUTOSTART_ARG);
+            let first_run = load == LoadOutcome::Fresh;
+            let show = first_run || runtime_error.is_some() || !(settings.start_minimized || from_login);
+            let enabled = settings.enabled;
+
+            app.manage(AppState {
+                shared,
+                store,
+                settings: Mutex::new(settings),
+                load,
+                runtime: Mutex::new(runtime),
+                runtime_error,
+                tray_toggle: Mutex::new(None),
+            });
+            let toggle = build_tray(&handle, enabled)?;
+            *app.state::<AppState>().tray_toggle.lock().unwrap() = Some(toggle);
+
+            if show {
+                show_main(&handle);
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Closing the window keeps Glide running in the tray.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
         .invoke_handler(tauri::generate_handler![
-            get_backend_status,
-            get_settings,
-            update_setting,
-            update_profile_setting,
-            update_per_app,
-            run_diagnostics_action,
-            get_diagnostics_log,
-            clear_diagnostics_log,
+            boot,
+            save_settings,
+            reset_settings,
+            import_settings,
             export_settings,
-            import_settings
+            simulate,
+            telemetry,
+            running_apps
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Glide Tauri application");
+        .build(tauri::generate_context!())
+        .expect("failed to build Glide")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                if let Some(rt) = app.state::<AppState>().runtime.lock().unwrap().take() {
+                    rt.stop();
+                }
+            }
+        });
 }

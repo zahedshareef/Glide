@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Glide",
-  "version": "0.1.0",
-  "identifier": "com.glide.settings",
+  "version": "2.0.0",
+  "identifier": "app.glide.scroll",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://127.0.0.1:1421",
@@ -13,22 +13,29 @@
     "windows": [
       {
         "label": "main",
-        "title": "Glide Settings",
-        "width": 860,
-        "height": 620,
-        "minWidth": 560,
-        "minHeight": 480,
+        "title": "Glide",
+        "width": 1040,
+        "height": 720,
+        "minWidth": 420,
+        "minHeight": 520,
         "resizable": true,
-        "visible": true
+        "visible": false,
+        "center": true
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-eval'"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
     }
   },
   "bundle": {
-    "active": false,
+    "active": true,
+    "targets": ["nsis"],
     "icon": ["icons/icon.ico"],
-    "targets": "all"
+    "shortDescription": "Smooth scrolling for every app",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
   }
 }

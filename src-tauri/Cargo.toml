@@ -1,15 +1,9 @@
 [package]
 name = "glide"
-version = "0.1.0"
-description = "Glide settings shell"
-authors = ["Glide contributors"]
-edition = "2021"
-
-[package.metadata.tauri]
-
-[package.metadata.tauri.bundle]
-active = false
-icon = []
+description = "Glide — smooth scrolling for every app on Windows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 
 [lib]
 name = "glide_lib"
@@ -19,16 +13,12 @@ crate-type = ["rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-tauri = { version = "2", features = [] }
+glide-core = { path = "../crates/glide-core" }
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
-
-# The GNU Windows linker cannot emit a debug DLL with the symbol count pulled
-# in by WebView2/Tauri. Keep debug builds debuggable through Rust line tables
-# while omitting the oversized linker debug payload.
-[profile.dev]
-debug = "line-tables-only"
