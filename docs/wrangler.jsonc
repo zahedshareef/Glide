@@ -1,0 +1,7 @@
+// Deploys this folder as the static site behind glide.zaheds.com (Cloudflare Worker "glide").
+// Cloudflare Workers Builds runs `npx wrangler deploy` with the root directory set to /docs.
+{
+  "name": "glide",
+  "compatibility_date": "2026-02-26",
+  "assets": { "directory": "." }
+}
