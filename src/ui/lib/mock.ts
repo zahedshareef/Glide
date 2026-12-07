@@ -1,5 +1,6 @@
 // Browser-only stand-in for the Rust backend, so the UI can be built and reviewed with
 // `npm run dev` on any OS. The desktop app never loads this file.
+import { version } from '../../../package.json';
 import { demo, toHost } from './ipc';
 import type { Boot, Params, Sample, Settings, Snapshot } from './types';
 
@@ -153,7 +154,7 @@ export function mock(cmd: string, args: Record<string, any> = {}): unknown {
         load: { kind: 'loaded' },
         runtime_error: null,
         settings_path: '%APPDATA%\\Glide\\settings.json',
-        version: '2.0.0',
+        version,
         platform_supported: false,
       };
       return b;

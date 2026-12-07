@@ -329,6 +329,14 @@ pub fn run() {
                 settings.resume_at = None;
                 let _ = store.save(&settings);
             }
+            // Start-at-login is one registry value, shared with Glide 1.x (and any other copy of
+            // Glide). If it's on but starts some other exe, as after an upgrade from 1.x or a
+            // moved install, point it at this one. Otherwise Windows starts the old version.
+            if settings.autostart && !autostart::is_enabled() {
+                if let Err(e) = autostart::set(true) {
+                    eprintln!("Glide: couldn't update start-at-login: {e}");
+                }
+            }
             let shared = Shared::new(settings.compile());
             let (runtime, runtime_error) = match Runtime::start(shared.clone()) {
                 Ok(r) => (Some(r), None),

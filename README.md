@@ -78,5 +78,7 @@ tray flyout, built for the browser with sample data in place of the engine. Clou
 as committed and does not build it, so commit `docs/app` after running `npm run build:site`.
 
 Every push and pull request is tested on Linux and Windows, and the Windows build is uploaded as an artifact
-you can download and try. Tags publish a release with stable download names (`Glide-Setup.exe`,
+you can download and try. To release, set the version in `Cargo.toml`, `package.json` and
+`src-tauri/tauri.conf.json`, add a `## <version>` section to `CHANGELOG.md` (it becomes the release
+text), then push a tag such as `2.0.1`. Tags publish a release with stable download names (`Glide-Setup.exe`,
 `Glide-Portable.exe`), so a link to `releases/latest/download/Glide-Setup.exe` always works.

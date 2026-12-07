@@ -1286,7 +1286,7 @@ dependencies = [
 
 [[package]]
 name = "glide"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "glide-core",
  "serde",
@@ -1300,7 +1300,7 @@ dependencies = [
 
 [[package]]
 name = "glide-core"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "arc-swap",
  "serde",
