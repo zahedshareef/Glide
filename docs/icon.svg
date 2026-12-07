@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56">
+  <!-- Glide's logo: a scroll curve easing to rest. Source for `npx tauri icon`. -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4cc2ff"/>
+      <stop offset="1" stop-color="#0078d4"/>
+    </linearGradient>
+  </defs>
+  <rect width="56" height="56" rx="12" fill="url(#g)"/>
+  <path d="M14 36c7-1.5 10.5-7 12-14S31 14 42 14" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <path d="M14 43h26" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".6"/>
+</svg>

@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<title>Glide: smooth scrolling for every app on Windows</title>
+<meta name="description" content="Glide turns each mouse-wheel notch into a short, smooth glide, in every Windows app. Free, open source, no admin rights, never goes online." />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<style>
+  :root {
+    --bg: #f3f5f9;
+    --surface: #ffffff;
+    --line: #e1e4ea;
+    --text: #1a1a1a;
+    --muted: #5d5d5d;
+    --accent: #005fb8;
+    --accent-hover: #1a6dc0;
+    --on-accent: #ffffff;
+    --chip: #e6eef8;
+    /* the flyout mock */
+    --fly: #f6f7f9;
+    --fly-foot: #eceef2;
+    --card: #ffffff;
+    --card-line: #e3e5ea;
+    --ctl: #fdfdfd;
+    --switch-off: #5d5d5d;
+    --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1f26;
+      --surface: #272a31;
+      --line: #3c3f47;
+      --text: #ffffff;
+      --muted: #c5c5c5;
+      --accent: #60cdff;
+      --accent-hover: #4cc2ff;
+      --on-accent: #0f1218;
+      --chip: #253445;
+      --fly: #262930;
+      --fly-foot: #202329;
+      --card: #31343c;
+      --card-line: #3c3f47;
+      --ctl: #3a3d45;
+      --switch-off: #c5c5c5;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: 72px; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.55 var(--font);
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); }
+  h1, h2, h3, p { margin: 0; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+  /* ---- Header ---- */
+  header {
+    position: sticky; top: 0; z-index: 5;
+    background: color-mix(in srgb, var(--bg) 85%, transparent);
+    backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--line);
+  }
+  header .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 18px; color: inherit; text-decoration: none; }
+  .brand svg { width: 28px; height: 28px; }
+  header nav { margin-left: auto; display: flex; gap: 20px; font-size: 14px; }
+  header nav a { color: var(--muted); text-decoration: none; }
+  header nav a:hover { color: var(--text); }
+
+  /* ---- Buttons ---- */
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    height: 44px; padding: 0 20px; border-radius: 6px;
+    font: 600 15px var(--font); text-decoration: none; cursor: pointer;
+    border: 1px solid var(--line); background: var(--surface); color: var(--text);
+  }
+  .btn:hover { border-color: var(--muted); }
+  .btn.accent { background: var(--accent); border-color: transparent; color: var(--on-accent); }
+  .btn.accent:hover { background: var(--accent-hover); }
+  .btn svg { width: 18px; height: 18px; }
+
+  /* ---- Hero ---- */
+  .hero { padding: 72px 0 56px; }
+  .hero .wrap { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 56px; align-items: center; }
+  .hero h1 { font: 600 52px/1.08 var(--display); letter-spacing: -0.02em; }
+  .hero h1 span { color: var(--accent); }
+  .hero .lede { margin-top: 20px; font-size: 19px; color: var(--muted); max-width: 34em; }
+  .cta { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 12px; }
+  .fine { margin-top: 16px; font-size: 13px; color: var(--muted); }
+
+  /* ---- Flyout mock (same design as the app's tray flyout) ---- */
+  .flyout {
+    width: 360px; max-width: 100%; justify-self: center;
+    background: var(--fly); border: 1px solid var(--card-line); border-radius: 8px;
+    box-shadow: 0 32px 64px rgba(0,0,0,.18), 0 2px 21px rgba(0,0,0,.12);
+    font-size: 14px; line-height: 20px; overflow: hidden;
+  }
+  .fly-body { display: flex; flex-direction: column; gap: 14px; padding: 16px 16px 12px; }
+  .fly-head { display: flex; align-items: center; gap: 12px; }
+  .fly-head svg { width: 32px; height: 32px; flex: none; }
+  .fly-title { flex: 1; display: flex; flex-direction: column; }
+  .fly-title b { font-weight: 600; }
+  .desc { font-size: 12px; line-height: 16px; color: var(--muted); }
+  .switch { position: relative; width: 40px; height: 20px; border-radius: 10px; background: var(--accent); flex: none; }
+  .switch::after { content: ''; position: absolute; top: 4px; right: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--on-accent); }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .tile { display: grid; place-items: center; height: 48px; border: 1px solid var(--card-line); border-radius: 6px; background: var(--card); }
+  .tile.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .fly-app { display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--card-line); border-radius: 6px; }
+  .fly-app .row { display: flex; justify-content: space-between; align-items: baseline; }
+  .fly-app .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .fly-app .acts span { display: grid; place-items: center; height: 32px; border-radius: 4px; border: 1px solid var(--card-line); background: var(--ctl); }
+  .fly-spark .row { display: flex; justify-content: space-between; margin-bottom: 4px; }
+  .fly-spark svg { display: block; width: 100%; height: 40px; }
+  .fly-foot { display: flex; justify-content: space-between; padding: 14px 20px; background: var(--fly-foot); border-top: 1px solid var(--card-line); }
+
+  /* ---- Sections ---- */
+  section { padding: 64px 0; }
+  .kicker { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+  h2 { margin-top: 8px; font: 600 34px/1.15 var(--display); letter-spacing: -0.01em; }
+  .sub { margin-top: 12px; color: var(--muted); max-width: 40em; }
+
+  /* ---- Demo ---- */
+  .demo { margin-top: 32px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .pane { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .pane-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); font-weight: 600; font-size: 14px; }
+  .pane-head .chip { font-weight: 400; font-size: 12px; padding: 2px 10px; border-radius: 999px; background: var(--chip); color: var(--muted); }
+  .pane.glide .chip { background: var(--accent); color: var(--on-accent); }
+  .viewport { height: 260px; overflow: hidden; position: relative; cursor: ns-resize; }
+  .viewport ol { margin: 0; padding: 0; list-style: none; will-change: transform; }
+  .viewport li { height: 26px; padding: 0 16px; display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
+  .viewport li b { font: 12px var(--mono); color: var(--text); opacity: .5; width: 2.5em; }
+  .demo-cta { margin-top: 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+
+  /* ---- Features ---- */
+  .grid { margin-top: 32px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .feature { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 22px; }
+  .feature svg { width: 28px; height: 28px; color: var(--accent); }
+  .feature h3 { margin-top: 14px; font-size: 17px; font-weight: 600; }
+  .feature p { margin-top: 6px; font-size: 15px; color: var(--muted); }
+
+  /* ---- How ---- */
+  .steps { margin-top: 32px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; counter-reset: s; }
+  .step { padding: 22px; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 8px 8px 0; }
+  .step h3 { font-size: 17px; font-weight: 600; }
+  .step p { margin-top: 6px; font-size: 15px; color: var(--muted); }
+  code { font: 14px var(--mono); }
+
+  /* ---- Download band ---- */
+  .band { background: var(--surface); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .band .wrap { display: flex; align-items: center; justify-content: space-between; gap: 32px; flex-wrap: wrap; }
+
+  footer { padding: 32px 0 48px; font-size: 14px; color: var(--muted); }
+  footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+
+  @media (max-width: 900px) {
+    .hero .wrap { grid-template-columns: 1fr; }
+    .hero h1 { font-size: 40px; }
+    .grid, .steps { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 640px) {
+    header nav { display: none; }
+    .grid, .steps, .demo { grid-template-columns: 1fr; }
+    .hero { padding-top: 48px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="#">
+      <svg viewBox="0 0 56 56" aria-hidden="true"><use href="#logo" /></svg>
+      Glide
+    </a>
+    <nav aria-label="Sections">
+      <a href="#try">Try it</a>
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="https://github.com/zahedshareef/Glide">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="logo-g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4cc2ff" /><stop offset="1" stop-color="#0078d4" />
+    </linearGradient>
+    <symbol id="logo" viewBox="0 0 56 56">
+      <rect width="56" height="56" rx="12" fill="url(#logo-g)" />
+      <path d="M14 36c7-1.5 10.5-7 12-14S31 14 42 14" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" />
+      <path d="M14 43h26" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".6" />
+    </symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+  </defs>
+</svg>
+
+<main>
+  <div class="hero">
+    <div class="wrap">
+      <div>
+        <h1>Smooth scrolling for <span>every app</span> on Windows.</h1>
+        <p class="lede">Your mouse wheel moves in hard, fixed jumps. Glide turns each notch into a short, smooth glide, in your browser, your editor, Explorer and everything else. You choose how far it goes and how long it lasts.</p>
+        <div class="cta">
+          <a class="btn accent" href="https://github.com/zahedshareef/Glide/releases/latest/download/Glide-Setup.exe">
+            <svg aria-hidden="true"><use href="#i-download" /></svg>Download for Windows
+          </a>
+          <a class="btn" href="https://github.com/zahedshareef/Glide/releases/latest/download/Glide-Portable.exe">Portable .exe</a>
+        </div>
+        <p class="fine">Free and open source · Windows 10 1803 or later, x64 · No admin rights · Never connects to the internet</p>
+      </div>
+
+      <div class="flyout" role="img" aria-label="Glide's tray flyout: an on switch, preset tiles, controls for the last app you scrolled in, and a graph of the last glide">
+        <div class="fly-body">
+          <div class="fly-head">
+            <svg viewBox="0 0 56 56" aria-hidden="true"><use href="#logo" /></svg>
+            <div class="fly-title"><b>Smooth scrolling</b><span class="desc">On · 144 Hz</span></div>
+            <span class="switch"></span>
+          </div>
+          <div class="tiles">
+            <span class="tile">Crisp</span><span class="tile on">Balanced</span><span class="tile">Silk</span>
+            <span class="tile">Precise</span><span class="tile">Express</span><span class="tile">❚❚&nbsp; Pause 1 h</span>
+          </div>
+          <div class="fly-app">
+            <div class="row"><b>Last scrolled: <span style="font-family:var(--mono)">chrome</span></b><span class="desc">Main settings</span></div>
+            <div class="acts"><span>Turn off here</span><span>Customize…</span></div>
+          </div>
+          <div class="fly-spark">
+            <div class="row desc"><span>Last glide</span><span>46 frames · 318 ms</span></div>
+            <svg viewBox="0 0 320 40" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M0 39.5H320" stroke="var(--card-line)" />
+              <path d="M0 4 C30 6 50 18 90 28 S180 37 240 38.5 S300 39 320 39" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" />
+            </svg>
+          </div>
+        </div>
+        <div class="fly-foot"><span>⚙&nbsp; Open Glide</span><span>Quit Glide</span></div>
+      </div>
+    </div>
+  </div>
+
+  <section id="try">
+    <div class="wrap">
+      <p class="kicker">Try it here</p>
+      <h2>Feel the difference</h2>
+      <p class="sub">Scroll your mouse wheel over either list. Both move the same distance per notch, three lines like Windows. Only one of them glides.</p>
+      <div class="demo">
+        <div class="pane">
+          <div class="pane-head">Windows <span class="chip">jumps</span></div>
+          <div class="viewport" data-mode="step"><ol></ol></div>
+        </div>
+        <div class="pane glide">
+          <div class="pane-head">With Glide <span class="chip">glides</span></div>
+          <div class="viewport" data-mode="glide"><ol></ol></div>
+        </div>
+      </div>
+      <div class="demo-cta">
+        <button class="btn" id="notch" type="button">Scroll one notch</button>
+        <span class="desc" id="demo-note">No wheel? Press the button. Press it quickly a few times to see notches add up.</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <p class="kicker">Features</p>
+      <h2>Feels like your wheel, only smoother</h2>
+      <div class="grid">
+        <div class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 18c4-1 6-4 7-8s3-6 9-6" /></svg>
+          <h3>No added delay</h3>
+          <p>The page moves the moment you scroll, and every glide ends crisply instead of creeping.</p>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
+          <h3>Control in plain words</h3>
+          <p>Distance per notch, glide time, motion and fast-spin boost, with a live curve and a test area.</p>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>
+          <h3>Per-app rules</h3>
+          <p>Switch Glide off for games, or give Excel bigger notches and your browser a softer glide.</p>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z" /></svg>
+          <h3>Stays out of the way</h3>
+          <p>Touchpads, Ctrl+wheel zoom and admin windows pass through untouched. Hold Alt to scroll natively.</p>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8" /></svg>
+          <h3>Synced to your display</h3>
+          <p>Frames lock to your monitor's refresh, from 60 Hz to 360 Hz. Idle, Glide uses no CPU.</p>
+        </div>
+        <div class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 12h4l3-7 4 14 3-7h4" /></svg>
+          <h3>One click from the tray</h3>
+          <p>Switch presets, pause for an hour, or turn Glide off for the app you're in, without opening a window.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap">
+      <p class="kicker">How it works</p>
+      <h2>Small, fast and written in Rust</h2>
+      <p class="sub">Three threads and no locks on the hot path. The physics is solved exactly for each frame, so a glide looks the same at 60 Hz and 360 Hz, and every line you ask for is delivered.</p>
+      <div class="steps">
+        <div class="step"><h3>Catch</h3><p>A low-level mouse hook takes each wheel notch in microseconds and hands it on, so Windows never sees it stall.</p></div>
+        <div class="step"><h3>Glide</h3><p>A render thread wakes on the first notch, moves the page at once, then steps the curve once per display refresh.</p></div>
+        <div class="step"><h3>Know the device</h3><p>Raw Input tells a mouse from a precision touchpad, and notices if Windows ever drops the hook.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="band">
+    <section>
+      <div class="wrap">
+        <div>
+          <h2>Give your wheel a glide</h2>
+          <p class="sub">Installs per user in seconds. Settings live in <code>%APPDATA%\Glide</code>, and Glide 1.x settings carry over.</p>
+        </div>
+        <div class="cta" style="margin-top:0">
+          <a class="btn accent" href="https://github.com/zahedshareef/Glide/releases/latest/download/Glide-Setup.exe">
+            <svg aria-hidden="true"><use href="#i-download" /></svg>Download for Windows
+          </a>
+          <a class="btn" href="https://github.com/zahedshareef/Glide/releases">All releases</a>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Glide · Smooth scrolling for every app on Windows</span>
+    <span><a href="https://github.com/zahedshareef/Glide">Source on GitHub</a> · <a href="https://github.com/zahedshareef/Glide/issues">Report a problem</a></span>
+  </div>
+</footer>
+
+<script>
+  // "Feel the difference": both lists move 3 lines per notch. The left one jumps; the
+  // right one glides, roughly like Glide's Balanced preset (first frame at once, ~320 ms).
+  const LINE = 26, PER_NOTCH = 3 * LINE, LINES = 40, TAU = 70;
+  const words = ['Inbox', 'Release notes', 'Quarterly report', 'Design review', 'Meeting notes', 'Invoice', 'Photos',
+    'Roadmap', 'Pull request', 'Budget', 'Travel plans', 'Recipe', 'Changelog', 'Draft'];
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const total = LINES * LINE;
+
+  const panes = [...document.querySelectorAll('.viewport')].map((vp) => {
+    const ol = vp.querySelector('ol');
+    // Two copies, so the list can wrap around forever.
+    for (let n = 0; n < 2 * LINES; n++) {
+      const i = n % LINES;
+      const li = document.createElement('li');
+      li.innerHTML = `<b>${String(i + 1).padStart(2, '0')}</b>${words[i % words.length]}`;
+      ol.append(li);
+    }
+    return { vp, ol, glide: vp.dataset.mode === 'glide' && !reduce, pos: 0, target: 0 };
+  });
+
+  const draw = (p) => { p.ol.style.transform = `translateY(${-(((p.pos % total) + total) % total)}px)`; };
+  let last = 0, running = false;
+
+  function frame(t) {
+    const dt = last ? Math.min(t - last, 50) : 16;
+    last = t;
+    running = false;
+    for (const p of panes) {
+      if (!p.glide) continue;
+      const gap = p.target - p.pos;
+      if (Math.abs(gap) < 0.5) { p.pos = p.target; }
+      else { p.pos += gap * (1 - Math.exp(-dt / TAU)); running = true; }
+      draw(p);
+    }
+    if (running) requestAnimationFrame(frame); else last = 0;
+  }
+
+  function notch(dir) {
+    for (const p of panes) {
+      p.target += dir * PER_NOTCH;
+      if (!p.glide) { p.pos = p.target; draw(p); }
+    }
+    if (!running) { running = true; requestAnimationFrame(frame); }
+  }
+
+  for (const p of panes) {
+    p.vp.addEventListener('wheel', (e) => {
+      if (e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+      e.preventDefault();
+      notch(Math.sign(e.deltaY));
+    }, { passive: false });
+  }
+  document.getElementById('notch').addEventListener('click', () => notch(1));
+  if (reduce) document.getElementById('demo-note').textContent = 'Your system asks for less motion, so both lists jump here. Glide itself respects your choice too.';
+</script>
+</body>
+</html>
