@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends string | number">
+  // A setting row with a small set of mutually exclusive choices on the right.
   interface Option {
     value: T;
     label: string;
@@ -6,76 +7,60 @@
   }
   interface Props {
     label: string;
+    hint?: string;
     value: T;
     options: Option[];
     onchange: (v: T) => void;
     inherited?: boolean;
     onreset?: () => void;
   }
-  let { label, value, options, onchange, inherited = false, onreset }: Props = $props();
+  let { label, hint, value, options, onchange, inherited = false, onreset }: Props = $props();
   const current = $derived(options.find((o) => o.value === value));
+  const desc = $derived(current?.hint ?? hint);
 </script>
 
-<div class="field" class:inherited>
-  <div class="head">
-    <span class="label">{label}</span>
-    {#if onreset && !inherited}
-      <button class="btn link" onclick={onreset}>Use global</button>
-    {/if}
+<div class="setting" class:inherited>
+  <div class="text">
+    <span>{label}{#if inherited}<span class="desc"> · main</span>{/if}</span>
+    {#if desc}<span class="desc">{desc}</span>{/if}
   </div>
+  {#if onreset && !inherited}
+    <button class="btn link" onclick={onreset} title="Use the value from your main settings">Use main</button>
+  {/if}
   <div class="seg" role="radiogroup" aria-label={label}>
     {#each options as o (o.value)}
       <button role="radio" aria-checked={o.value === value} onclick={() => onchange(o.value)}>{o.label}</button>
     {/each}
   </div>
-  {#if current?.hint}<p class="hint">{current.hint}</p>{/if}
 </div>
 
 <style>
-  .field {
-    padding: 8px 0;
-  }
-  .head {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    margin-bottom: 6px;
-  }
-  .label {
-    font-weight: 500;
-  }
-  .head .btn {
-    font-size: 12px;
-  }
   .seg {
     display: flex;
-    gap: 2px;
-    padding: 3px;
-    border-radius: var(--radius-sm);
-    background: var(--panel-2);
-    border: 1px solid var(--line);
+    border: 1px solid var(--ctl-line);
+    border-radius: 4px;
+    overflow: hidden;
+    flex: none;
   }
   .seg button {
-    flex: 1;
+    height: 30px;
+    padding: 0 14px;
     border: none;
-    background: transparent;
-    padding: 6px 10px;
-    border-radius: 6px;
-    cursor: pointer;
-    font-weight: 500;
-    color: var(--muted);
+    background: var(--ctl);
+    white-space: nowrap;
+  }
+  .seg button + button {
+    border-left: 1px solid var(--ctl-line);
+  }
+  .seg button:hover {
+    background: var(--ctl-hover);
   }
   .seg button[aria-checked='true'] {
-    background: var(--panel);
-    color: var(--text);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+    background: var(--accent);
+    color: var(--on-accent);
   }
   .inherited .seg button[aria-checked='true'] {
-    color: var(--faint);
-  }
-  .hint {
-    color: var(--muted);
-    font-size: 13px;
-    margin-top: 6px;
+    background: var(--faint);
+    color: var(--card);
   }
 </style>

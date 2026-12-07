@@ -14,6 +14,10 @@ export const api = {
     call<Sample[]>('simulate', { params, impulses, hz, until }),
   telemetry: (after: number) => call<Snapshot>('telemetry', { after }),
   runningApps: () => call<AppInfo[]>('running_apps'),
+  pause: (minutes: number) => call<Settings>('pause', { minutes }),
+  openMain: (page?: string, appName?: string) => call<void>('open_main', { page, appName }),
+  hideFlyout: () => call<void>('hide_flyout'),
+  quit: () => call<void>('quit'),
 };
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {

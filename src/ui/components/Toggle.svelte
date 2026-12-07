@@ -1,4 +1,6 @@
 <script lang="ts">
+  // A Windows ToggleSwitch in a setting row: label and description on the left,
+  // "On"/"Off" and the switch on the right.
   interface Props {
     label: string;
     hint?: string;
@@ -10,73 +12,62 @@
   const id = `t-${Math.random().toString(36).slice(2, 9)}`;
 </script>
 
-<div class="row" class:disabled>
-  <label for={id}>
-    <span class="label">{label}</span>
-    {#if hint}<span class="hint">{hint}</span>{/if}
+<div class="setting" class:disabled>
+  <label class="text" for={id}>
+    <span>{label}</span>
+    {#if hint}<span class="desc">{hint}</span>{/if}
   </label>
-  <button
-    {id}
-    class="switch"
-    role="switch"
-    aria-label={label}
-    aria-checked={checked}
-    {disabled}
-    onclick={() => onchange(!checked)}
-  >
+  <span class="state" aria-hidden="true">{checked ? 'On' : 'Off'}</span>
+  <button {id} class="switch" role="switch" aria-label={label} aria-checked={checked} {disabled} onclick={() => onchange(!checked)}>
     <span></span>
   </button>
 </div>
 
 <style>
-  .row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 10px 0;
-  }
-  .row + :global(.row) {
-    border-top: 1px solid var(--line);
-  }
   .disabled {
-    opacity: 0.55;
+    opacity: 0.5;
+  }
+  .state {
+    min-width: 22px;
+    text-align: right;
   }
   label {
-    display: flex;
-    flex-direction: column;
-    cursor: pointer;
-  }
-  .label {
-    font-weight: 500;
-  }
-  .hint {
-    color: var(--muted);
-    font-size: 13px;
+    cursor: default;
   }
   .switch {
     flex: none;
+    position: relative;
     width: 40px;
-    height: 22px;
-    border-radius: 999px;
-    border: 1px solid var(--line);
-    background: var(--panel-2);
-    padding: 2px;
-    cursor: pointer;
+    height: 20px;
+    border-radius: 10px;
+    border: 1px solid var(--switch-off);
+    background: transparent;
+    padding: 0;
   }
   .switch span {
-    display: block;
-    width: 16px;
-    height: 16px;
+    position: absolute;
+    top: 50%;
+    left: 4px;
+    width: 12px;
+    height: 12px;
+    margin-top: -6px;
     border-radius: 50%;
-    background: var(--faint);
+    background: var(--switch-off);
+  }
+  .switch:hover span {
+    width: 14px;
+    height: 14px;
+    margin-top: -7px;
   }
   .switch[aria-checked='true'] {
     background: var(--accent);
     border-color: var(--accent);
   }
   .switch[aria-checked='true'] span {
-    background: var(--accent-text);
-    transform: translateX(18px);
+    background: var(--on-accent);
+    transform: translateX(19px);
+  }
+  .switch[aria-checked='true']:hover span {
+    transform: translateX(17px);
   }
 </style>

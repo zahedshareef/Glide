@@ -75,16 +75,13 @@
     width: 100%;
     height: auto;
     display: block;
-    background: var(--panel-2);
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--line);
   }
   .grid {
     stroke: var(--line);
     stroke-width: 1;
   }
   .axis {
-    stroke: var(--faint);
+    stroke: var(--track);
   }
   .tick {
     fill: var(--faint);
@@ -100,7 +97,7 @@
   }
   .single {
     stroke: var(--accent);
-    stroke-width: 3.5;
+    stroke-width: 3;
   }
   .spin {
     stroke: var(--curve-2);
@@ -110,10 +107,11 @@
     grid-template-columns: auto 1fr;
     gap: 2px 12px;
     margin-top: 10px;
-    font-size: 13px;
+    font-size: 12px;
   }
   .key {
-    font-weight: 600;
+    font-weight: 400;
+    color: var(--muted);
     display: inline-flex;
     align-items: center;
     gap: 6px;

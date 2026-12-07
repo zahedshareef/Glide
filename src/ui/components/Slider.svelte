@@ -1,4 +1,5 @@
 <script lang="ts">
+  // A Windows Slider in a setting row: label and value on top, the track underneath.
   interface Props {
     label: string;
     value: number;
@@ -17,13 +18,16 @@
   const pct = $derived(((value - min) / (max - min)) * 100);
 </script>
 
-<div class="slider" class:inherited>
+<div class="setting column" class:inherited>
   <div class="head">
-    <label for={id}>{label}</label>
-    <span class="value mono">{format(value)}</span>
+    <label class="text" for={id}>
+      <span>{label}</span>
+      {#if hint}<span class="desc">{hint}</span>{/if}
+    </label>
     {#if onreset && !inherited}
-      <button class="btn link reset" onclick={onreset} title="Use the global value">Use global</button>
+      <button class="btn link" onclick={onreset} title="Use the value from your main settings">Use main</button>
     {/if}
+    <span class="value">{format(value)}{#if inherited}<span class="desc"> · main</span>{/if}</span>
   </div>
   <input
     {id}
@@ -36,61 +40,49 @@
     aria-valuetext={format(value)}
     oninput={(e) => onchange(Number((e.currentTarget as HTMLInputElement).value))}
   />
-  {#if hint}<p class="hint">{hint}</p>{/if}
 </div>
 
 <style>
-  .slider {
-    padding: 8px 0;
-  }
   .head {
     display: flex;
-    align-items: baseline;
-    gap: 8px;
-  }
-  label {
-    font-weight: 500;
-    flex: 1;
+    align-items: flex-start;
+    gap: 12px;
   }
   .value {
-    color: var(--accent);
-    font-weight: 600;
-  }
-  .inherited .value {
-    color: var(--faint);
-  }
-  .reset {
-    font-size: 12px;
-  }
-  .hint {
     color: var(--muted);
-    font-size: 13px;
+    white-space: nowrap;
   }
   input[type='range'] {
     width: 100%;
-    height: 22px;
-    margin: 4px 0 0;
+    height: 24px;
+    margin: 2px 0 0;
     background: transparent;
     appearance: none;
-    cursor: pointer;
   }
   input[type='range']::-webkit-slider-runnable-track {
-    height: 6px;
-    border-radius: 999px;
-    background: linear-gradient(to right, var(--accent) var(--pct), var(--panel-2) var(--pct));
-    border: 1px solid var(--line);
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--accent) var(--pct), var(--track) var(--pct));
   }
   .inherited input[type='range']::-webkit-slider-runnable-track {
-    background: linear-gradient(to right, var(--faint) var(--pct), var(--panel-2) var(--pct));
+    background: linear-gradient(to right, var(--faint) var(--pct), var(--track) var(--pct));
   }
   input[type='range']::-webkit-slider-thumb {
     appearance: none;
-    width: 18px;
-    height: 18px;
-    margin-top: -7px;
+    width: 20px;
+    height: 20px;
+    margin-top: -8px;
     border-radius: 50%;
-    background: var(--panel);
-    border: 2px solid var(--accent);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 20%);
+    background: radial-gradient(circle, var(--accent) 0 5px, var(--thumb) 5.5px);
+    box-shadow: var(--shadow-ring);
+  }
+  .inherited input[type='range']::-webkit-slider-thumb {
+    background: radial-gradient(circle, var(--faint) 0 5px, var(--thumb) 5.5px);
+  }
+  input[type='range']:hover::-webkit-slider-thumb {
+    background: radial-gradient(circle, var(--accent) 0 6.5px, var(--thumb) 7px);
+  }
+  input[type='range']:active::-webkit-slider-thumb {
+    background: radial-gradient(circle, var(--accent) 0 4px, var(--thumb) 4.5px);
   }
 </style>

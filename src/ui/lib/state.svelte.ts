@@ -28,12 +28,22 @@ export function matchPreset(p: Params): string | null {
 /** Lines moved per notch, using Windows' default of 3 lines per 120 units. */
 export const linesPerNotch = (step: number) => step / 40;
 
+/** "Paused until 3:40 PM", or null when not paused. */
+export function pausedUntil(s: Settings): string | null {
+  if (s.enabled || !s.resume_at) return null;
+  return new Date(s.resume_at * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
+export type Page = 'scrolling' | 'apps' | 'live' | 'general';
+
 class AppStore {
   boot = $state<Boot | null>(null);
   settings = $state<Settings | null>(null);
   error = $state<string | null>(null);
   saving = $state(false);
   savedAt = $state(0);
+  /** Set by the tray flyout's "Customize…": the per-app rule to open. */
+  focusApp = $state<string | null>(null);
   #timer: ReturnType<typeof setTimeout> | undefined;
 
   async load() {
@@ -41,7 +51,7 @@ class AppStore {
       const b = await api.boot();
       this.boot = b;
       this.settings = b.settings;
-      // The tray menu can change settings too; never let the window hold a stale copy.
+      // The tray menu, the flyout and the other window change settings too; never hold a stale copy.
       if (inTauri) {
         await listen<Settings>('settings-changed', (e) => {
           if (!this.#timer) this.settings = e.payload;

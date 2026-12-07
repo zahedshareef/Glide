@@ -20,5 +20,8 @@ tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
 [features]
 custom-protocol = ["tauri/custom-protocol"]

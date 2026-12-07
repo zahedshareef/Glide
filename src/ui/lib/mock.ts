@@ -31,6 +31,8 @@ let settings: Settings = {
     chrome: { smooth: true, profile: { step: 160 } },
     valorant: { smooth: false, profile: {} },
   },
+  theme: 'system',
+  resume_at: null,
 };
 
 let seq = 0;
@@ -125,9 +127,16 @@ export function mock(cmd: string, args: Record<string, any> = {}): unknown {
     }
     case 'save_settings':
       settings = structuredClone(args.settings);
+      if (settings.enabled) settings.resume_at = null;
       return structuredClone(settings);
+    case 'pause':
+      settings = { ...settings, enabled: false, resume_at: Math.floor(Date.now() / 1000) + args.minutes * 60 };
+      return structuredClone(settings);
+    case 'open_main':
+      if (location.hash === '#flyout') location.hash = '';
+      return undefined;
     case 'reset_settings':
-      settings = { ...settings, profile: { ...defaults }, apps: {} };
+      settings = { ...settings, profile: { ...defaults }, apps: {}, theme: 'system', enabled: true, resume_at: null };
       return structuredClone(settings);
     case 'simulate':
       return simulate(args.params, args.impulses, args.hz, args.until);

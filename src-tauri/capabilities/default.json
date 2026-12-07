@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default permissions for the Glide settings window",
-  "windows": ["main"],
-  "permissions": ["core:default", "dialog:default"]
+  "description": "Default permissions for the Glide settings window and the tray flyout",
+  "windows": ["main", "flyout"],
+  "permissions": ["core:default", "core:window:allow-set-size", "dialog:default"]
 }

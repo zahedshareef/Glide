@@ -24,6 +24,8 @@ export interface AppRule {
   profile: ProfilePatch;
 }
 
+export type Theme = 'system' | 'light' | 'dark';
+
 export interface Settings {
   version: number;
   enabled: boolean;
@@ -36,6 +38,9 @@ export interface Settings {
   only_listed: boolean;
   profile: Params;
   apps: Record<string, AppRule>;
+  theme: Theme;
+  /** While paused from the tray: when smoothing switches back on (Unix seconds). */
+  resume_at?: number | null;
 }
 
 export type LoadOutcome =

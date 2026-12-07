@@ -64,6 +64,17 @@ impl ProfilePatch {
     }
 }
 
+/// The look of Glide's own windows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    /// Follow the Windows light/dark setting.
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
 /// What Glide does in one application.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -99,6 +110,10 @@ pub struct Settings {
     pub profile: Params,
     /// Keyed by normalized executable name (see [`normalize_app`]).
     pub apps: BTreeMap<String, AppRule>,
+    pub theme: Theme,
+    /// While paused from the tray: when to switch smoothing back on (Unix seconds).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resume_at: Option<u64>,
 }
 
 impl Default for Settings {
@@ -115,6 +130,8 @@ impl Default for Settings {
             only_listed: false,
             profile: Params::default(),
             apps: BTreeMap::new(),
+            theme: Theme::System,
+            resume_at: None,
         }
     }
 }
@@ -130,6 +147,9 @@ impl Settings {
     /// Repair anything a hand-edited or imported file could have broken.
     pub fn sanitized(mut self) -> Self {
         self.version = SCHEMA_VERSION;
+        if self.enabled {
+            self.resume_at = None; // switched back on by hand: the pause is over
+        }
         self.profile = self.profile.sanitized();
         self.apps = std::mem::take(&mut self.apps)
             .into_iter()
@@ -324,6 +344,17 @@ mod tests {
         let (partial, _) = Settings::from_json(r#"{"version":2,"enabled":false}"#).unwrap();
         assert!(!partial.enabled);
         assert_eq!(partial.profile, Params::default());
+        assert_eq!(partial.theme, Theme::System);
+    }
+
+    #[test]
+    fn turning_on_ends_a_pause() {
+        let paused = Settings { enabled: false, resume_at: Some(1_900_000_000), theme: Theme::Dark, ..Settings::default() };
+        let (back, _) = Settings::from_json(&paused.to_json()).unwrap();
+        assert_eq!(back.resume_at, Some(1_900_000_000));
+        assert_eq!(back.theme, Theme::Dark);
+        let on = Settings { enabled: true, ..paused }.sanitized();
+        assert_eq!(on.resume_at, None);
     }
 
     #[test]

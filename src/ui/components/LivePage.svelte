@@ -56,10 +56,12 @@
   const total = $derived(snap ? snap.routes.reduce((a, [, n]) => a + n, 0) : 0);
 </script>
 
+<h1 class="page-title">Live monitor {#if !inTauri}<span class="chip">Sample data</span>{/if}</h1>
+
+<h2 class="group-title">Output</h2>
 <div class="stack">
-  <section class="card">
-    <h2>Live output {#if !inTauri}<span class="chip">Sample data</span>{/if}</h2>
-    <p>Every bar is one frame Glide sent to the app under your cursor. Scroll anywhere to see it.</p>
+  <div class="setting column">
+    <span class="desc">Every bar is one frame Glide sent to the app under your cursor. Scroll anywhere to see it.</span>
     <svg viewBox="0 0 {W} {H}" role="img" aria-label="Scroll output per frame over the last four seconds">
       {#each bars as b, i (i)}
         <rect x={b.x - 1.5} y={H - b.h} width="3" height={b.h} rx="1" />
@@ -68,37 +70,37 @@
         <text x={W / 2} y={H / 2} text-anchor="middle">Waiting for the wheel…</text>
       {/if}
     </svg>
-    <dl class="stats">
-      <div><dt>Display</dt><dd class="mono">{snap?.refresh_hz ? `${snap.refresh_hz.toFixed(0)} Hz` : '—'}</dd></div>
-      <div><dt>Frame sync</dt><dd>{snap?.pacing === 'vsync' ? 'Locked to display' : snap?.pacing === 'timer' ? 'Timer' : 'Idle (0% CPU)'}</dd></div>
-      <div><dt>Frames / second</dt><dd class="mono">{fps || '—'}</dd></div>
-      <div><dt>Timing jitter</dt><dd class="mono">{jitter === null ? '—' : `±${jitter.toFixed(2)} ms`}</dd></div>
-      <div>
-        <dt>Under cursor</dt>
-        <dd>
-          {#if snap?.app}
-            <span class="mono">{snap.app.name || 'unknown'}</span>
-            {#if snap.app.custom}<span class="chip accent">custom</span>{/if}
-          {:else}—{/if}
-        </dd>
-      </div>
-      <div><dt>Hook recoveries</dt><dd class="mono" title="Times Windows dropped the input hook and Glide reinstalled it">{snap?.hook_reinstalls ?? 0}</dd></div>
-    </dl>
-  </section>
+  </div>
+  <dl class="stats">
+    <div class="setting tile"><dt class="desc">Display</dt><dd class="mono">{snap?.refresh_hz ? `${snap.refresh_hz.toFixed(0)} Hz` : '—'}</dd></div>
+    <div class="setting tile"><dt class="desc">Frame sync</dt><dd>{snap?.pacing === 'vsync' ? 'Locked to display' : snap?.pacing === 'timer' ? 'Timer' : 'Idle (0% CPU)'}</dd></div>
+    <div class="setting tile"><dt class="desc">Frames / second</dt><dd class="mono">{fps || '—'}</dd></div>
+    <div class="setting tile"><dt class="desc">Timing jitter</dt><dd class="mono">{jitter === null ? '—' : `±${jitter.toFixed(2)} ms`}</dd></div>
+    <div class="setting tile">
+      <dt class="desc">Last app</dt>
+      <dd>
+        {#if snap?.app}
+          <span class="mono">{snap.app.name || 'unknown'}</span>
+          {#if snap.app.custom}<span class="chip accent">own feel</span>{/if}
+        {:else}—{/if}
+      </dd>
+    </div>
+    <div class="setting tile" title="Times Windows dropped the input hook and Glide reinstalled it"><dt class="desc">Hook recoveries</dt><dd class="mono">{snap?.hook_reinstalls ?? 0}</dd></div>
+  </dl>
+</div>
 
-  <section class="card">
-    <h2>Where your scrolling went</h2>
-    <p>Every wheel event since Glide started, and what Glide did with it.</p>
-    <ul class="routes">
-      {#each snap?.routes ?? [] as [route, n] (route)}
-        <li title={routeInfo[route].hint}>
-          <span class="label">{routeInfo[route].label}</span>
-          <span class="bar"><span style:width="{total ? (n / total) * 100 : 0}%"></span></span>
-          <span class="mono n">{n.toLocaleString()}</span>
-        </li>
-      {/each}
-    </ul>
-  </section>
+<h2 class="group-title">Where your scrolling went</h2>
+<div class="setting column">
+  <span class="desc">Every wheel event since Glide started, and what Glide did with it.</span>
+  <ul class="routes">
+    {#each snap?.routes ?? [] as [route, n] (route)}
+      <li title={routeInfo[route].hint}>
+        <span>{routeInfo[route].label}</span>
+        <span class="bar"><span style:width="{total ? (n / total) * 100 : 0}%"></span></span>
+        <span class="mono n">{n.toLocaleString()}</span>
+      </li>
+    {/each}
+  </ul>
 </div>
 
 <style>
@@ -106,26 +108,26 @@
     width: 100%;
     height: auto;
     display: block;
-    background: var(--panel-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
+    margin-top: 8px;
   }
   rect {
     fill: var(--accent);
   }
   text {
-    fill: var(--faint);
+    fill: var(--muted);
     font-size: 13px;
   }
   .stats {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 12px;
-    margin: 16px 0 0;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 4px;
+    margin: 0;
   }
-  dt {
-    font-size: 12px;
-    color: var(--muted);
+  .tile {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 2px;
   }
   dd {
     margin: 0;
@@ -134,19 +136,19 @@
   .routes {
     list-style: none;
     padding: 0;
-    margin: 0;
+    margin: 8px 0 0;
   }
   .routes li {
     display: grid;
     grid-template-columns: 130px 1fr 70px;
     gap: 12px;
     align-items: center;
-    padding: 5px 0;
+    padding: 4px 0;
   }
   .bar {
-    height: 8px;
-    border-radius: 999px;
-    background: var(--panel-2);
+    height: 4px;
+    border-radius: 2px;
+    background: var(--line);
     overflow: hidden;
   }
   .bar span {

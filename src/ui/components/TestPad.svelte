@@ -26,13 +26,14 @@
 
 <style>
   .pad {
-    height: 280px;
+    height: 240px;
     overflow: auto;
     padding: 4px 16px 16px;
-    background: var(--panel-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
+    background: var(--pad);
+    border: 1px dashed var(--pad-line);
+    border-radius: 4px;
     overscroll-behavior: contain;
+    user-select: text;
   }
   p {
     margin: 12px 0;
