@@ -222,3 +222,7 @@ fn wheel(ctx: &Ctx, horizontal: bool, pt: POINT, raw: i16) -> bool {
     t.count(Route::Smoothed);
     true
 }
+
+#[cfg(test)]
+#[path = "live_test.rs"]
+mod live_test;

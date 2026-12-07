@@ -65,6 +65,8 @@ on any OS.
 ```bash
 npm install
 cargo test -p glide-core        # engine, settings and migration tests (any OS)
+cargo test -p glide-core live_windows -- --ignored --nocapture
+                                # real hook + render threads on a Windows desktop (opt-in)
 npm run dev                     # UI in a browser with a mock backend
 npx tauri dev                   # the real app (Windows)
 npx tauri build                 # installer in target/release/bundle/nsis
