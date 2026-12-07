@@ -1,6 +1,28 @@
 // Browser-only stand-in for the Rust backend, so the UI can be built and reviewed with
 // `npm run dev` on any OS. The desktop app never loads this file.
+import { demo, toHost } from './ipc';
 import type { Boot, Params, Sample, Settings, Snapshot } from './types';
+
+// The website embeds the settings window and the flyout as two frames. Like the real app,
+// they share one set of settings: every change is broadcast to the other frame.
+const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('glide-mock');
+let onShared: ((s: Settings) => void) | null = null;
+if (channel) {
+  channel.onmessage = (e) => {
+    settings = e.data;
+    onShared?.(structuredClone(settings));
+  };
+}
+
+/** Called with settings changed by another frame (the in-browser "settings-changed" event). */
+export function subscribe(cb: (s: Settings) => void) {
+  onShared = cb;
+}
+
+function share(): Settings {
+  channel?.postMessage(settings);
+  return structuredClone(settings);
+}
 
 const defaults: Params = {
   step: 120,
@@ -89,16 +111,27 @@ function simulate(p: Params, impulses: [number, number][], hz: number, until: nu
   return out;
 }
 
+let lastGlide = -1;
+
+/** Every 3 s, one made-up glide: two quick notches at 144 Hz, easing out like Balanced. */
+function fakeGlide(start: number) {
+  const frames = [];
+  for (let k = 0; k * 6.94 < 520; k++) {
+    const t = k * 6.94;
+    const speed = 42 * Math.exp(-t / 75) + (t > 70 ? 34 * Math.exp(-(t - 70) / 85) : 0);
+    seq++;
+    frames.push({ seq, t_ms: start + t, dt_ms: 6.94, vertical: -Math.max(1, Math.round(speed)), horizontal: 0, remaining: 0 });
+  }
+  return frames;
+}
+
 function fakeTelemetry(): Snapshot {
   const now = performance.now();
-  const frames = [];
+  const cycle = Math.floor(now / 3000);
+  // The glide has just finished, so the Live monitor never draws frames from the future.
+  const frames = cycle !== lastGlide ? fakeGlide(now - 520) : [];
+  lastGlide = cycle;
   const phase = (now / 1000) % 3;
-  if (phase < 0.6) {
-    for (let k = 0; k < 6; k++) {
-      seq++;
-      frames.push({ seq, t_ms: now + k * 7, dt_ms: 6.94, vertical: Math.round(-40 * Math.exp(-phase * 6)), horizontal: 0, remaining: 0 });
-    }
-  }
   return {
     running: false,
     routes: [['smoothed', 1820], ['touchpad', 312], ['bypassed', 4], ['excluded', 37], ['zoom', 9], ['foreign', 0], ['elevated', 2], ['disabled', 0]],
@@ -128,16 +161,17 @@ export function mock(cmd: string, args: Record<string, any> = {}): unknown {
     case 'save_settings':
       settings = structuredClone(args.settings);
       if (settings.enabled) settings.resume_at = null;
-      return structuredClone(settings);
+      return share();
     case 'pause':
       settings = { ...settings, enabled: false, resume_at: Math.floor(Date.now() / 1000) + args.minutes * 60 };
-      return structuredClone(settings);
+      return share();
     case 'open_main':
-      if (location.hash === '#flyout') location.hash = '';
+      if (demo) toHost({ open: true, page: args.page ?? null, app: args.appName ?? null });
+      else if (location.hash === '#flyout') location.hash = '';
       return undefined;
     case 'reset_settings':
       settings = { ...settings, profile: { ...defaults }, apps: {}, theme: 'system', enabled: true, resume_at: null };
-      return structuredClone(settings);
+      return share();
     case 'simulate':
       return simulate(args.params, args.impulses, args.hz, args.until);
     case 'telemetry':

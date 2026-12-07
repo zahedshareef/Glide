@@ -35,6 +35,7 @@
     --accent-hover: #1a6dc0;
     --on-accent: #ffffff;
     --chip: #e6eef8;
+    --win-bar: #eef1f6;
     /* the flyout mock */
     --fly: #f6f7f9;
     --fly-foot: #eceef2;
@@ -57,6 +58,7 @@
       --accent-hover: #4cc2ff;
       --on-accent: #0f1218;
       --chip: #253445;
+      --win-bar: #1c1f26;
       --fly: #262930;
       --fly-foot: #202329;
       --card: #31343c;
@@ -115,13 +117,25 @@
   .cta { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 12px; }
   .fine { margin-top: 16px; font-size: 13px; color: var(--muted); }
 
-  /* ---- Screenshots ---- */
-  .shot { display: block; max-width: 100%; height: auto; border-radius: 8px; }
-  .hero-shot { justify-self: center; }
-  .hero-shot .shot { box-shadow: 0 32px 64px rgba(0,0,0,.18), 0 2px 21px rgba(0,0,0,.12); }
-  .window { margin: 32px 0 0; }
-  .window .shot { box-shadow: 0 24px 60px rgba(0,0,0,.16), 0 0 0 1px var(--line); }
-  .window figcaption { margin-top: 14px; font-size: 14px; color: var(--muted); text-align: center; }
+  /* ---- The live app (docs/app, the real UI on sample data) ---- */
+  .hero-shot { justify-self: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .fly-frame {
+    display: block; width: 362px; max-width: 100%; height: 407px; border: 0; border-radius: 8px;
+    background: var(--surface);
+    box-shadow: 0 32px 64px rgba(0,0,0,.18), 0 2px 21px rgba(0,0,0,.12), 0 0 0 1px var(--line);
+  }
+  .live-chip { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .live-chip::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #2fbf71; box-shadow: 0 0 0 3px color-mix(in srgb, #2fbf71 25%, transparent); }
+  .win {
+    margin-top: 32px; border-radius: 8px; overflow: hidden; background: var(--win-bar);
+    box-shadow: 0 24px 60px rgba(0,0,0,.16), 0 0 0 1px var(--line);
+  }
+  .win-bar { display: flex; align-items: center; height: 32px; padding-left: 12px; gap: 8px; font-size: 12px; }
+  .win-bar svg { width: 16px; height: 16px; }
+  .win-bar .caps { margin-left: auto; display: flex; }
+  .win-bar .caps span { display: grid; place-items: center; width: 46px; height: 32px; color: var(--muted); font-size: 11px; }
+  .win-frame { display: block; width: 100%; height: 680px; border: 0; }
+  .app-note { margin-top: 14px; font-size: 14px; color: var(--muted); text-align: center; }
 
   /* ---- Theme toggle ---- */
   .theme-toggle {
@@ -180,6 +194,7 @@
     header nav { display: none; }
     .theme-toggle { margin-left: auto; }
     .grid, .steps, .demo { grid-template-columns: 1fr; }
+    .win-frame { height: 600px; }
     .hero { padding-top: 48px; }
   }
 </style>
@@ -194,7 +209,7 @@
     </a>
     <nav aria-label="Sections">
       <a href="#try">Try it</a>
-      <a href="#screenshots">Screenshots</a>
+      <a href="#app">The app</a>
       <a href="#features">Features</a>
       <a href="#how">How it works</a>
       <a href="https://github.com/zahedshareef/Glide">GitHub</a>
@@ -236,8 +251,8 @@
       </div>
 
       <div class="hero-shot">
-        <img class="shot light-only" src="shots/flyout-light.png" width="362" height="407" alt="Glide's tray flyout: an on switch, preset tiles, controls for the last app you scrolled in, and a graph of the last glide" />
-        <img class="shot dark-only" src="shots/flyout-dark.png" width="362" height="407" alt="Glide's tray flyout: an on switch, preset tiles, controls for the last app you scrolled in, and a graph of the last glide" />
+        <iframe class="fly-frame" id="fly-frame" data-src="app/?demo#flyout" title="Glide's tray flyout, live: switch Glide on and off, pick a preset or pause it"></iframe>
+        <span class="live-chip">The real tray flyout. Go ahead, click it.</span>
       </div>
     </div>
   </div>
@@ -264,16 +279,19 @@
     </div>
   </section>
 
-  <section id="screenshots">
+  <section id="app">
     <div class="wrap">
-      <p class="kicker">Screenshots</p>
+      <p class="kicker">The app</p>
       <h2>Made to feel at home on Windows 11</h2>
-      <p class="sub">The tray flyout is for every day. The settings window is for the rest: plain words, a live curve drawn by the real engine, and a test area to feel each change. Light or dark, following Windows.</p>
-      <figure class="window">
-        <img class="shot light-only" src="shots/main-light.png" width="1266" height="813" loading="lazy" alt="Glide's settings window in light mode: the Scrolling page with preset, distance, glide time, motion and boost settings beside a preview chart" />
-        <img class="shot dark-only" src="shots/main-dark.png" width="1266" height="813" loading="lazy" alt="Glide's settings window in dark mode: the Scrolling page with preset, distance, glide time, motion and boost settings beside a preview chart" />
-        <figcaption>The Scrolling page. Every change applies the moment you make it.</figcaption>
-      </figure>
+      <p class="sub">This is Glide's real settings window, running in your browser on sample data. Move a slider and watch the curve change, set up a per-app rule, or look at the live monitor. The flyout above is connected to it, just like in the app.</p>
+      <div class="win">
+        <div class="win-bar" aria-hidden="true">
+          <svg viewBox="0 0 56 56"><use href="#logo" /></svg>Glide
+          <span class="caps"><span>&#x2500;</span><span>&#x25A2;</span><span>&#x2715;</span></span>
+        </div>
+        <iframe class="win-frame" id="win-frame" data-src="app/?demo" title="Glide's settings window, live: scrolling, per-app rules, live monitor and general settings"></iframe>
+      </div>
+      <p class="app-note">Nothing here touches your PC. The scroll engine itself runs only in the Windows app.</p>
     </div>
   </section>
 
@@ -412,7 +430,23 @@
 
   // Light/dark toggle. A choice made here sticks; until then the page follows the system.
   const root = document.documentElement, toggle = document.getElementById('theme');
-  const label = () => toggle.setAttribute('aria-label', root.dataset.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
+  const flyFrame = document.getElementById('fly-frame'), winFrame = document.getElementById('win-frame');
+  const frames = [flyFrame, winFrame];
+  for (const f of frames) f.src = f.dataset.src.replace('?demo', '?demo&theme=' + root.dataset.theme);
+  const tellFrames = (msg) => { for (const f of frames) f.contentWindow?.postMessage({ glide: true, ...msg }, location.origin); };
+  addEventListener('message', (e) => {
+    if (e.origin !== location.origin || !e.data?.glide) return;
+    if (e.source === flyFrame.contentWindow && e.data.height) flyFrame.style.height = e.data.height + 'px';
+    // "Open Glide" and "Customize…" in the flyout open the settings window, as in the app.
+    if (e.source === flyFrame.contentWindow && e.data.open) {
+      document.getElementById('app').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' });
+      winFrame.contentWindow?.postMessage({ glide: true, page: e.data.page, app: e.data.app }, location.origin);
+    }
+  });
+  const label = () => {
+    toggle.setAttribute('aria-label', root.dataset.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
+    tellFrames({ theme: root.dataset.theme });
+  };
   label();
   toggle.addEventListener('click', () => {
     root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';

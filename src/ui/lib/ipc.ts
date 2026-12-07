@@ -4,6 +4,22 @@ import type { AppInfo, Boot, Params, Sample, Settings, Snapshot } from './types'
 /** True inside the desktop app; false when the UI is opened in a plain browser (`npm run dev`). */
 export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
+/** The website's live demo (`?demo`): the browser build, embedded in glide.zaheds.com. */
+export const demo = !inTauri && typeof window !== 'undefined' && new URLSearchParams(location.search).has('demo');
+
+/** Tell the page embedding the demo something (same origin only). */
+export function toHost(msg: Record<string, unknown>) {
+  if (demo && window.parent !== window) window.parent.postMessage({ glide: true, ...msg }, location.origin);
+}
+
+/** Listen to the page embedding the demo. */
+export function fromHost(handle: (msg: Record<string, any>) => void) {
+  if (!demo) return;
+  window.addEventListener('message', (e) => {
+    if (e.origin === location.origin && e.source === window.parent && e.data?.glide) handle(e.data);
+  });
+}
+
 export const api = {
   boot: () => call<Boot>('boot'),
   save: (settings: Settings) => call<Settings>('save_settings', { settings }),

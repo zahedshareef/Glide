@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:site": "vite build --base ./ --outDir docs/app --emptyOutDir",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "tauri": "tauri"
   },

@@ -70,7 +70,12 @@ cargo test -p glide-core live_windows -- --ignored --nocapture
 npm run dev                     # UI in a browser with a mock backend
 npx tauri dev                   # the real app (Windows)
 npx tauri build                 # installer in target/release/bundle/nsis
+npm run build:site              # rebuild the website's live demo in docs/app after UI changes
 ```
+
+The website (`docs/`, served at glide.zaheds.com by Cloudflare) embeds the real settings window and
+tray flyout, built for the browser with sample data in place of the engine. Cloudflare deploys `docs/`
+as committed and does not build it, so commit `docs/app` after running `npm run build:site`.
 
 Every push and pull request is tested on Linux and Windows, and the Windows build is uploaded as an artifact
 you can download and try. Tags publish a release with stable download names (`Glide-Setup.exe`,

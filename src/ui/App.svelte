@@ -5,7 +5,7 @@
   import Icon, { type IconName } from './components/Icon.svelte';
   import LivePage from './components/LivePage.svelte';
   import ScrollingPage from './components/ScrollingPage.svelte';
-  import { inTauri } from './lib/ipc';
+  import { demo, fromHost, inTauri } from './lib/ipc';
   import { store, type Page } from './lib/state.svelte';
   import { setTheme } from './lib/theme';
 
@@ -43,6 +43,11 @@
       if (e.payload.app) store.focusApp = e.payload.app;
     });
   }
+  // On the website, the embedded flyout's buttons arrive through the page.
+  fromHost((m) => {
+    if (m.page) go(m.page);
+    if (m.app) store.focusApp = m.app;
+  });
 
   const s = $derived(store.settings);
   const boot = $derived(store.boot);
@@ -90,7 +95,7 @@
             <span><b>Glide couldn't hook into the mouse.</b> {boot.runtime_error}. Your scrolling is unchanged. Restarting Glide usually fixes this.</span>
           </div>
         {/if}
-        {#if !boot.platform_supported}
+        {#if !boot.platform_supported && !demo}
           <div class="infobar info">
             <Icon name="info" />
             <span><b>Preview mode.</b> The scroll engine runs on Windows. Here you can explore the settings and the curves.</span>

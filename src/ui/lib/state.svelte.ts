@@ -56,6 +56,11 @@ class AppStore {
         await listen<Settings>('settings-changed', (e) => {
           if (!this.#timer) this.settings = e.payload;
         });
+      } else {
+        const { subscribe } = await import('./mock');
+        subscribe((s) => {
+          if (!this.#timer) this.settings = s;
+        });
       }
     } catch (e) {
       this.error = message(e);

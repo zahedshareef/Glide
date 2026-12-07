@@ -3,7 +3,7 @@
   import { onDestroy, onMount } from 'svelte';
   import { listen } from '@tauri-apps/api/event';
   import Icon from './components/Icon.svelte';
-  import { api, inTauri, message } from './lib/ipc';
+  import { api, demo, inTauri, message, toHost } from './lib/ipc';
   import { matchPreset, pausedUntil, presets, store } from './lib/state.svelte';
   import { setTheme } from './lib/theme';
   import type { Frame, Snapshot } from './lib/types';
@@ -41,9 +41,13 @@
 
   onMount(() => {
     poll();
-    // Only poll while someone is looking at the flyout.
-    timer = setInterval(() => document.hasFocus() && poll(), 300);
+    // Only poll while someone is looking at the flyout (on the website, it is always on show).
+    timer = setInterval(() => (demo || document.hasFocus()) && poll(), 300);
     if (inTauri) listen('flyout-shown', poll);
+    if (demo && root) {
+      const el = root;
+      new ResizeObserver(() => toHost({ height: Math.ceil(el.getBoundingClientRect().height) })).observe(el);
+    }
     // Fit the window to the content, so the flyout never shows a scrollbar or a gap.
     if (inTauri && root) {
       const el = root;
