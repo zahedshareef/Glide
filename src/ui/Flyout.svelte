@@ -116,7 +116,7 @@
         <div class="title">
           <span class="strong">Smooth scrolling</span>
           <span class="desc">
-            {#if s.enabled}On{#if snap?.refresh_hz} · {snap.refresh_hz.toFixed(0)} Hz{/if}{:else if paused}Paused until {paused}{:else}Off{/if}
+            {#if s.enabled}On{#if snap?.refresh_hz}{` · ${snap.refresh_hz.toFixed(0)} Hz`}{/if}{:else if paused}Paused until {paused}{:else}Off{/if}
           </span>
         </div>
         <button
